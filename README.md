@@ -1,4 +1,4 @@
-# docx2pdf — конвертер DOCX, ODT, RTF, HTML и MHTML → PDF на чистом C# (.NET 10)
+# docx2pdf — конвертер DOCX, ODT, RTF, HTML и MHTML → PDF, и экспорт DOCX → MHTML, на чистом C# (.NET 10)
 
 Без сторонних библиотек: используется только BCL (`System.IO.Compression`, `System.Xml.Linq`).
 Весь код (чтение DOCX, ODT и RTF, разбор TrueType, вёрстка, генерация PDF) написан с нуля.
@@ -13,10 +13,15 @@ dotnet bin/Release/net10.0/docx2pdf.dll page.html -o page.pdf --page-numbers
 dotnet bin/Release/net10.0/docx2pdf.dll saved-page.mhtml -o page.pdf
 dotnet bin/Release/net10.0/docx2pdf.dll report.odt -o report.pdf
 dotnet bin/Release/net10.0/docx2pdf.dll letter.rtf -o letter.pdf
+dotnet bin/Release/net10.0/docx2pdf.dll document.docx -o document.mht    # экспорт DOCX → MHTML (RFC 2557)
 ```
 
 Формат входного файла определяется по содержимому (`{\rtf` → RTF, ZIP с content.xml → OpenDocument Text, ZIP с word/document.xml → DOCX,
 XML office:document → плоский ODT (.fodt), MIME-заголовки → веб-архив MHTML, иначе HTML). Опция `--revisions` действует и для ODT и RTF.
+
+DOCX можно **экспортировать в MHTML** (`.mht`/`.mhtml`): расширение `.mht`/`.mhtml` у выходного файла задаёт экспорт
+текстового формата «веб-страница, один файл» (RFC 2557) — как в Word «Сохранить как: веб-страница, один файл». Такой MHTML
+читает обратно и сам конвертер: **DOCX → MHTML → PDF**.
 
 Опции для HTML и MHTML (CSS `@page` имеет приоритет): `--page-size A3|A4|A5|Letter|Legal`, `--landscape`,
 `--margin <мм>`, `--page-numbers`, `--no-remote` (не загружать http(s)-ресурсы).
@@ -43,6 +48,7 @@ int pages = DocxToPdf.Converter.Convert("report.docx", "report.pdf", fonts);
 | `../../tools/release/` | Сборка релиза: архив библиотеки, архив документации (руководство, справочник API — `ApiDocGen`) |
 | `Docx/DocxReader.cs` | ZIP-пакет, связи (rels), тема, стили с наследованием, нумерация, настройки, разделы, колонтитулы, таблицы, рисунки |
 | `Docx/Model.cs` | Модель документа (свойства в пунктах, разрешённые стили) |
+| `Docx/DocxToMhtml.cs` | Экспорт DOCX → MHTML (RFC 2557): HTML с inline-CSS в pt, таблицы (colspan/rowspan), фигуры/надписи/диаграммы — inline-SVG, картинки — части `cid:`, колонтитулы всех вариантов (first/even/default) на раздел |
 | `Odt/OdtReader.cs` | OpenDocument Text (.odt, .ott, .fodt): стили (наследование, стили по умолчанию, автоматические стили содержимого и колонтитулов), абзацы и заголовки, списки и нумерация заголовков, страницы и колонтитулы, разделы, сноски, поля, закладки, исправления |
 | `Odt/OdtObjects.cs` | ODT: таблицы (объединения, повторы, шапка), рамки (картинки, надписи, подписи), привязка и обтекание, фигуры, формулы MathML, диаграммы |
 | `Odt/OdtShapes.cs` | Геометрия фигур ODF: формулы draw:equation и контур draw:enhanced-path (дуги, четверти эллипса, дуги OOXML) |
@@ -69,6 +75,7 @@ int pages = DocxToPdf.Converter.Convert("report.docx", "report.pdf", fonts);
 | `Html/HtmlLayoutModes.cs` | float, position (relative/absolute/fixed), flexbox, grid |
 | `Html/HtmlFrames.cs` | Фреймы: `<iframe>` (src, srcdoc, части MHTML `frame-…`), `<frameset>`/`<frame>` — вложенный документ в рамке фрейма |
 | `Html/Mhtml.cs` | Веб-архивы MHTML (.mht/.mhtml, RFC 2557): разбор MIME (multipart/related, вложенные multipart, base64, quoted-printable, RFC 2047), поиск ресурсов по Content-Location и cid: |
+| `Html/MhtmlWriter.cs` | Запись MHTML: MIME multipart/related (CRLF), границы, quoted-printable и base64, заголовки Content-Type/Content-ID/Content-Location |
 | `Html/HtmlReader.cs` | Каскад стилей (UA-стили → атрибуты → CSS → style=""), перевод HTML в модель документа: абзацы, списки, таблицы, изображения |
 | `Pdf/PdfDocument.cs` | Запись PDF 1.7: Type0/CIDFontType2 + Identity-H, ToUnicode, FlateDecode, изображения с SMask, ссылки |
 
@@ -85,6 +92,7 @@ int pages = DocxToPdf.Converter.Convert("report.docx", "report.pdf", fonts);
 - Разделы: размер и ориентация страницы, поля, nextPage/continuous/evenPage/oddPage, нумерация с заданного номера
 - Колонтитулы: default/first/even, поля PAGE и NUMPAGES
 - Гиперссылки (кликабельные; цвет — только из стиля, как в Word), метаданные (заголовок, автор)
+- Экспорт DOCX → MHTML (`.mht`/`.mhtml`): текстовый формат «веб-страница, один файл» (RFC 2557) — HTML с inline-CSS, таблицы, фигуры/надписи/диаграммы (inline-SVG), картинки по `cid:`; читается обратно этим же конвертером (DOCX → MHTML → PDF)
 
 ## Кернинг и переносы (все форматы)
 
@@ -446,6 +454,7 @@ SVG выводится в PDF векторно, как в браузерах (р
   выноски примечаний — только текст (без ответов и вложенного форматирования), при узком правом поле — список в конце;
   формулы: шрифт Cambria Math заменяется доступным (Caladea/Liberation Serif с запасными для символов), выравнивание систем по «&» не поддерживается;
   bidi — UAX #9 без алгоритма парных скобок (N0); диаграммы — без трёхмерного поворота (rotX/rotY), объёмный вид — косоугольный
+- Экспорт DOCX → MHTML (статичная «веб-страница, один файл», как в Word): на каждый раздел выводятся все варианты колонтитулов (first/even/default) — Word подбирает нужный при печати; поля PAGE/NUMPAGES — сохранённым значением, нумерация страниц не пересчитывается; градиентная заливка — первым цветом; по-пиксельная прозрачность (`alphaModFix`) и оттенки серого (`grayscl`) картинок упрощаются
 - EMF+ (GDI+) без GDI-дубля не разбирается (в «двойных» EMF выводится GDI-часть); в метафайлах не поддерживаются растровые операции (ROP) кроме копирования, кисти-узоры выводятся серой заливкой; TIFF: старый JPEG (сжатие 6) и JPEG в плитках не поддерживаются
 - Нет сложного шейпинга индийских письменностей; кернинг — только парный (GPOS PairPos / kern), без контекстного (GPOS тип 8) и без кернинга в тексте справа налево; переносы — по шаблонам словаря (составные слова немецкого и т.п. без особых правил второго уровня, нестандартные переносы с заменой букв — без замены)
 - Вариативные шрифты: поддерживаются оси и экземпляры fvar/avar, контуры gvar и CFF2, ширины HVAR; оси, кроме wght (ширина wdth,

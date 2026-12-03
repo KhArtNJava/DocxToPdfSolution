@@ -26,6 +26,13 @@ public static class Converter
 
     static readonly object Gate = new();
 
+    /// <summary>Конвертирует DOCX-файл в MHTML (текст «веб-страница, один файл», RFC 2557) без вёрстки в PDF.</summary>
+    /// <param name="input">Путь к DOCX (.docx/.docm/.dotx).</param>
+    /// <param name="output">Путь к создаваемому MHTML (.mht/.mhtml).</param>
+    /// <param name="docxOptions">Настройки DOCX (исправления, примечания) или null.</param>
+    public static void ConvertMhtml(string input, string output, DocxOptions? docxOptions = null)
+        => DocxToMhtml.Convert(input, output, docxOptions);
+
     static int ConvertCore(string input, string output, FontManager fonts, HtmlOptions? htmlOptions, DocxOptions? docxOptions)
     {
         if (IsZip(input) && Odt.OdtReader.OtherOdfKind(input) is { } kind)
@@ -49,7 +56,7 @@ public static class Converter
         return pages.Count;
     }
 
-    static bool IsZip(string path)
+    internal static bool IsZip(string path)
     {
         using var fs = File.OpenRead(path);
         return fs.ReadByte() == 'P' && fs.ReadByte() == 'K';
@@ -104,9 +111,11 @@ public static class Program
         int failed = 0;
         foreach (var input in inputs)
         {
+            string? forcedExt = output is { } o && !Directory.Exists(o) ? Path.GetExtension(o).ToLowerInvariant() : ".pdf";
+            bool toMhtml = forcedExt is ".mht" or ".mhtml";
             string target = output == null
                 ? Path.ChangeExtension(input, ".pdf")
-                : Directory.Exists(output) ? Path.Combine(output, Path.GetFileNameWithoutExtension(input) + ".pdf") : output;
+                : Directory.Exists(output) ? Path.Combine(output, Path.GetFileNameWithoutExtension(input) + forcedExt!) : output;
             if (string.Equals(Path.GetFullPath(input), Path.GetFullPath(target), StringComparison.Ordinal))
             {
                 failed++;
@@ -116,8 +125,17 @@ public static class Program
             var sw = Stopwatch.StartNew();
             try
             {
-                int pages = Converter.Convert(input, target, fonts, html, docx);
-                Console.WriteLine($"{input} -> {target}: {pages} стр., {sw.ElapsedMilliseconds} мс");
+                if (toMhtml)
+                {
+                    if (!Converter.IsZip(input)) throw new NotSupportedException("экспорт в MHTML поддерживается только для DOCX");
+                    Converter.ConvertMhtml(input, target, docx);
+                    Console.WriteLine($"{input} -> {target}: MHTML, {sw.ElapsedMilliseconds} мс");
+                }
+                else
+                {
+                    int pages = Converter.Convert(input, target, fonts, html, docx);
+                    Console.WriteLine($"{input} -> {target}: {pages} стр., {sw.ElapsedMilliseconds} мс");
+                }
             }
             catch (Exception e)
             {
@@ -134,7 +152,7 @@ public static class Program
     static void PrintUsage()
     {
         Console.WriteLine("""
-            docx2pdf — конвертер DOCX, ODT, RTF, HTML и MHTML в PDF без сторонних библиотек
+            docx2pdf — конвертер DOCX, ODT, RTF, HTML и MHTML в PDF и DOCX в MHTML, без сторонних библиотек
 
             Использование:
               docx2pdf <файл.docx|файл.odt|файл.rtf|файл.html|файл.mht> [ещё ...] [-o <выход.pdf | каталог>] [опции]
@@ -142,6 +160,8 @@ public static class Program
             Опции:
               -o, --output     Выходной PDF (или каталог для нескольких файлов).
                                По умолчанию — рядом с исходным файлом.
+                               DOCX: расширение .mht/.mhtml у выходного файла — экспорт в MHTML
+                               (текстовый формат «веб-страница, один файл» RFC 2557, читаемый Word).
               --fonts <dir>    Дополнительный каталог со шрифтами TTF/OTF/TTC (можно несколько раз).
 
             Только для DOCX, ODT и RTF:

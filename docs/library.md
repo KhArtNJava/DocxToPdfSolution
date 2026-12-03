@@ -56,6 +56,18 @@ Console.WriteLine($"Готово: {pages} стр.");
 - MIME-заголовки — веб-архив MHTML (`.mht`, `.mhtml`);
 - всё остальное — HTML.
 
+### Экспорт DOCX → MHTML
+
+DOCX можно вывести в текстовый MHTML (RFC 2557 «веб-страница, один файл»): HTML с inline-CSS, таблицы,
+фигуры/надписи/диаграммы (inline-SVG), картинки по `cid:`. Формат — тот же, что «Веб-страница, один файл» Word,
+и читается обратно `Converter.Convert` (DOCX → MHTML → PDF):
+
+```csharp
+Converter.ConvertMhtml("report.docx", "report.mht");
+```
+
+`Converter.ConvertMhtml` принимает `DocxOptions` (исправления, примечания), как `Converter.Convert`.
+
 ## Настройки
 
 ### DOCX, ODT, RTF — `DocxOptions` (`DocxToPdf.Docx`)

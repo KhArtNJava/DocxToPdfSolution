@@ -16,3 +16,6 @@
   содержимое обрезается по фрейму), плавающий фрейм со `srcdoc` и рамкой из CSS, фрейм по центру без рамки
   (`frameborder="0"`, размер по умолчанию 300×150). Сравнение с печатью Chromium — `docs/compare/compare-frames.png`.
 - `frameset.mhtml` — `<frameset cols="25%,*">` с вложенным `<frameset rows="120,*">`: меню, два документа, `<noframes>`.
+- `docx-export.mht` — MHTML, **сгенерированный конвертером из DOCX** (`tests/docx-corpus/t22.docx`): `multipart/related`,
+  страница в quoted-printable (utf-8), inline-CSS (pt), фигуры/надписи/диаграмма как inline-SVG, картинка — часть `cid:` (base64),
+  `Content-Location: file://…`. Регрессия round-trip: DOCX → MHTML → PDF совпадает по содержимому с прямой конвертацией DOCX → PDF.
